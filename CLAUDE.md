@@ -46,10 +46,11 @@ The addon is an event-based reconstruction and can slightly under-count or misat
 games. The in-game default UI is the source of truth for aggregate totals — small
 discrepancies vs. the app are expected.
 
-## Outstanding work
-- **Excel export parity:** `build_excel.py` lags `app.py`. To sync: default to
-  rated-only, add win/loss avg + max/min rating stats, add Top Opponents (players &
-  teams) sheets, and surface the newer columns (`EnemyPlayers`, `EnemyPlayerSpecs`,
-  `EnemyTeamKey`). Batch all Excel changes together.
-- **Stale README:** `README_APP.txt` still mentions a "Match Type" filter in the *app*
-  (it was removed; that filter only exists in the Excel dashboard now).
+## Known limitations
+- The Excel `Top Players` / `Top Teams` sheets are capped to the top 40 most-faced
+  opponents (by rated games) for performance. Each row's W/L/Win% recalcs live with the
+  filter cells, but *membership* of the list is fixed by overall rated frequency — an
+  opponent who is only "top" within a narrow filter may not appear.
+- The Excel parity formulas were validated structurally (the generator runs and emits
+  well-formed formulas referencing the right ranges) but have not been recalculated in
+  Excel itself — sanity-check the numbers after generating a dashboard.
