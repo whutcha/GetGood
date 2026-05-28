@@ -2,8 +2,8 @@
 
 A small desktop app that reads your WoW **ArenaAnalytics.lua** SavedVariables file
 and shows your arena win/loss stats with live filters (partner, season, bracket,
-match type, date range). Skirmishes are excluded by default. Click **Refresh**
-after playing to pull in new matches — no Excel needed.
+and date range). Only rated matches are shown — skirmishes and wargames are
+excluded. Click **Refresh** after playing to pull in new matches — no Excel needed.
 
 ---
 
@@ -47,6 +47,8 @@ That's it. You only do this once.
      rating, your spec, partner, both team classes, season). It respects the same
      filters, so what you see matches what you're analyzing. Click a column header
      to sort by it.
+   - **Top Opponents** — your most-faced individual players and full enemy teams,
+     with win/loss records, also respecting the filters.
 5. After you play more arenas, **fully exit WoW** (the game only writes the .lua
    file on logout/reload), then click **Refresh** in the app.
 
@@ -77,5 +79,7 @@ still need Python installed to *build* the exe, but not to run it.)
   "Add Python to PATH", or use `python` instead of `py` in the .bat files.
 - **"ArenaAnalyticsDB not found"** — you picked the wrong .lua. It must be the one
   in a `SavedVariables` folder named exactly `ArenaAnalytics.lua`.
-- **Numbers look off** — check the **Match Type** filter; it defaults to `rated`.
-  Set it to `(All)` to include skirmishes.
+- **Numbers look lower than in-game** — the app analyzes **rated matches only**
+  (skirmishes and wargames are excluded), and the addon is an event-based
+  reconstruction, so small differences from WoW's own totals are normal. The Excel
+  dashboard *does* have a Match Type filter if you want to include skirmishes there.
