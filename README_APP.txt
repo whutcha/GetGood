@@ -53,6 +53,11 @@ That's it. You only do this once.
      matches. Wins are green, losses red. Matches with an unusually large rating
      swing (z-score > 2 across the filtered set) are highlighted with an orange
      star. Use the toolbar at the bottom to zoom or pan.
+   - **Insights** — auto-generated bullet points: best/worst matchup, most-faced
+     comp, time-of-day win %, current streak, best session, rating trend, biggest
+     threat, and easiest farm. All update when filters change. Paste your Anthropic
+     API key and click "Analyze with Claude" for a richer narrative analysis (the
+     key is saved locally; the call is never automatic).
 5. After you play more arenas, **fully exit WoW** (the game only writes the .lua
    file on logout/reload), then click **Refresh** in the app.
 

@@ -61,12 +61,29 @@ class App(tk.Tk):
         except Exception:
             return ""
 
-    def _save_cfg(self):
+    def _load_api_key(self):
         try:
+            with open(CONFIG) as f:
+                return json.load(f).get("api_key", "")
+        except Exception:
+            return ""
+
+    def _patch_cfg(self, **updates):
+        """Read-modify-write the config so callers only set their own keys."""
+        try:
+            try:
+                with open(CONFIG) as f:
+                    cfg = json.load(f)
+            except Exception:
+                cfg = {}
+            cfg.update(updates)
             with open(CONFIG, "w") as f:
-                json.dump({"lua_path": self.lua_path}, f)
+                json.dump(cfg, f)
         except Exception:
             pass
+
+    def _save_cfg(self):
+        self._patch_cfg(lua_path=self.lua_path)
 
     # ---------- UI ----------
     def _build_ui(self):
@@ -207,6 +224,9 @@ class App(tk.Tk):
 
         # ---- Tab 4: Rating Over Time ----
         self._build_rating_tab()
+
+        # ---- Tab 5: Insights ----
+        self._build_insights_tab()
 
         bottom = ttk.Frame(self, padding=8); bottom.pack(fill="x")
         ttk.Button(bottom, text="Export current view to Excel…", command=self.export).pack(side="left")
@@ -359,6 +379,7 @@ class App(tk.Tk):
         self._populate_raw(m)
         self._populate_top(m)
         self._populate_rating_chart(m)
+        self._populate_insights(m)
 
     def _populate_top(self, m):
         from collections import Counter
@@ -417,6 +438,312 @@ class App(tk.Tk):
         fill("players", pf, pw, pl)
         tf, tw, tl = aggregate("EnemyTeamKey")
         fill("teams", tf, tw, tl)
+
+    # ---------- insights tab ----------
+    def _build_insights_tab(self):
+        tab_ins = ttk.Frame(self.nb)
+        self.nb.add(tab_ins, text="Insights")
+
+        lf = ttk.LabelFrame(tab_ins, text="Quick Insights  (updates with filters)", padding=8)
+        lf.pack(fill="x", padx=6, pady=(6, 3))
+        self._insights_text = tk.Text(
+            lf, height=11, wrap="word", state="disabled",
+            font=("Segoe UI", 10), relief="flat",
+            background=self.cget("background"), cursor="arrow")
+        self._insights_text.pack(fill="x")
+        self._insights_text.tag_configure("bullet", lmargin2=14)
+        self._insights_text.tag_configure("label",
+            font=("Segoe UI", 10, "bold"), foreground="#1F3864")
+
+        api_row = ttk.Frame(tab_ins, padding=(6, 4))
+        api_row.pack(fill="x")
+        ttk.Label(api_row, text="Anthropic API key:").pack(side="left")
+        self._api_key_var = tk.StringVar(value=self._load_api_key())
+        self._api_entry = ttk.Entry(api_row, textvariable=self._api_key_var,
+                                    width=52, show="*")
+        self._api_entry.pack(side="left", padx=4)
+        self._show_key_var = tk.BooleanVar(value=False)
+        def toggle_show():
+            self._api_entry.config(show="" if self._show_key_var.get() else "*")
+        ttk.Checkbutton(api_row, text="Show", variable=self._show_key_var,
+                        command=toggle_show).pack(side="left")
+        self._claude_btn = ttk.Button(api_row, text="Analyze with Claude ▶",
+                                      command=self._analyze_with_claude)
+        self._claude_btn.pack(side="left", padx=(8, 0))
+
+        cf = ttk.LabelFrame(tab_ins, text="Claude's Analysis", padding=8)
+        cf.pack(fill="both", expand=True, padx=6, pady=(3, 6))
+        self._claude_text = tk.Text(
+            cf, wrap="word", state="disabled",
+            font=("Segoe UI", 10), relief="flat",
+            background=self.cget("background"), cursor="arrow")
+        cscroll = ttk.Scrollbar(cf, orient="vertical", command=self._claude_text.yview)
+        self._claude_text.configure(yscrollcommand=cscroll.set)
+        self._claude_text.pack(side="left", fill="both", expand=True)
+        cscroll.pack(side="right", fill="y")
+
+    def _populate_insights(self, m):
+        if not hasattr(self, "_insights_text"):
+            return
+        lines = self._compute_local_insights(m)
+        w = self._insights_text
+        w.config(state="normal")
+        w.delete("1.0", "end")
+        for line in lines:
+            if ": " in line:
+                label, rest = line.split(": ", 1)
+                w.insert("end", f"  •  {label}:  ", ("bullet", "label"))
+                w.insert("end", rest + "\n", "bullet")
+            else:
+                w.insert("end", f"  •  {line}\n", "bullet")
+        w.config(state="disabled")
+
+    def _compute_local_insights(self, m):
+        lines = []
+        wl = m[m["Outcome"].isin(("Win", "Loss"))].copy()
+        if len(wl) == 0:
+            return ["No rated win/loss data in the current filter."]
+
+        # 1+2. Best / worst matchup (≥5 games)
+        ca = (wl.groupby("EnemyClasses")
+                .agg(games=("Outcome", "count"),
+                     wins=("Outcome", lambda x: (x == "Win").sum())))
+        ca["losses"] = ca["games"] - ca["wins"]
+        ca["pct"] = ca["wins"] / ca["games"] * 100
+        qual = ca[ca["games"] >= 5]
+        if len(qual) >= 1:
+            bi = qual["pct"].idxmax(); b = qual.loc[bi]
+            lines.append(f"Best matchup: {bi} — "
+                         f"{int(b['wins'])}W {int(b['losses'])}L ({b['pct']:.0f}%)")
+        if len(qual) >= 2:
+            wi = qual["pct"].idxmin(); ww = qual.loc[wi]
+            lines.append(f"Toughest matchup: {wi} — "
+                         f"{int(ww['wins'])}W {int(ww['losses'])}L ({ww['pct']:.0f}%)")
+
+        # 3. Most faced
+        if len(ca) >= 1:
+            ti = ca["games"].idxmax(); tr = ca.loc[ti]
+            lines.append(f"Most faced: {ti} — "
+                         f"{int(tr['games'])} games ({tr['pct']:.0f}% win rate)")
+
+        # 4. Time of day (≥5 games per bucket to be meaningful)
+        dated = wl[wl["Date"].notna()].copy()
+        if len(dated) >= 10:
+            def bucket(h):
+                if 6 <= h < 12: return "Morning (6 am–noon)"
+                if 12 <= h < 18: return "Afternoon (noon–6 pm)"
+                if 18 <= h < 24: return "Evening (6–midnight)"
+                return "Late night (midnight–6 am)"
+            dated["tod"] = dated["Date"].dt.hour.map(bucket)
+            tod = (dated.groupby("tod")
+                        .agg(games=("Outcome", "count"),
+                             wins=("Outcome", lambda x: (x == "Win").sum())))
+            tod["pct"] = tod["wins"] / tod["games"] * 100
+            tod_q = tod[tod["games"] >= 5]
+            if len(tod_q) >= 2:
+                bt = tod_q["pct"].idxmax(); wt = tod_q["pct"].idxmin()
+                lines.append(f"Best time to play: {bt} — "
+                             f"{tod_q.loc[bt,'pct']:.0f}% "
+                             f"({int(tod_q.loc[bt,'games'])} games)")
+                if bt != wt:
+                    lines.append(f"Worst time to play: {wt} — "
+                                 f"{tod_q.loc[wt,'pct']:.0f}% "
+                                 f"({int(tod_q.loc[wt,'games'])} games)")
+
+        # 5. Current streak
+        outcomes = wl.sort_values("Date")["Outcome"].tolist()
+        if outcomes:
+            last_o = outcomes[-1]; streak = 0
+            for o in reversed(outcomes):
+                if o == last_o: streak += 1
+                else: break
+            if streak >= 3:
+                lines.append(f"Current streak: {streak} {last_o.lower()}s in a row")
+            else:
+                lines.append(f"Last game: {last_o.lower()} "
+                             f"({'on a {}-game streak'.format(streak) if streak > 1 else ''})")
+
+        # 6. Best session (calendar day with most wins)
+        if dated["Date"].notna().any():
+            day_agg = (dated.assign(day=dated["Date"].dt.date)
+                           .groupby("day")
+                           .agg(games=("Outcome", "count"),
+                                wins=("Outcome", lambda x: (x == "Win").sum())))
+            day_agg["losses"] = day_agg["games"] - day_agg["wins"]
+            best_d = day_agg["wins"].idxmax(); bd = day_agg.loc[best_d]
+            lines.append(f"Best session: {best_d} — "
+                         f"{int(bd['wins'])}W {int(bd['losses'])}L")
+
+        # 7. Rating trend over last 10 rated games
+        rated_wl = wl[wl["RatingChange"].notna()].sort_values("Date")
+        if len(rated_wl) >= 5:
+            n = min(10, len(rated_wl))
+            avg = rated_wl.tail(n)["RatingChange"].mean()
+            arrow = "↑" if avg > 0 else "↓"
+            lines.append(f"Rating trend: {arrow} avg {avg:+.1f} per game "
+                         f"(last {n} rated games)")
+
+        # 8. Biggest threat / easiest farm (≥3 encounters)
+        player_rec = {}
+        for _, r in wl.iterrows():
+            for p in str(r.get("EnemyPlayers", "")).split(","):
+                p = p.strip()
+                if not p: continue
+                if p not in player_rec: player_rec[p] = [0, 0]
+                if r["Outcome"] == "Win": player_rec[p][0] += 1
+                else: player_rec[p][1] += 1
+        enc = [(name, w, l) for name, (w, l) in player_rec.items() if w + l >= 3]
+        if enc:
+            tname, tw, tl = max(enc, key=lambda x: x[2])
+            tpct = tw / (tw + tl) * 100
+            lines.append(f"Biggest threat: {tname} — "
+                         f"{tw}W {tl}L ({tpct:.0f}% win rate, {tw+tl} encounters)")
+            farms = [(n, w, l) for n, w, l in enc if w / (w + l) > 0.60]
+            if farms:
+                fname, fw, fl = max(farms, key=lambda x: x[1])
+                fpct = fw / (fw + fl) * 100
+                lines.append(f"Easiest farm: {fname} — "
+                             f"{fw}W {fl}L ({fpct:.0f}% win rate)")
+
+        return lines
+
+    def _build_stats_summary(self, m):
+        """Compact JSON-serialisable dict sent to the Claude API."""
+        import json as _json
+        wl = m[m["Outcome"].isin(("Win", "Loss"))]
+        wins = int((wl["Outcome"] == "Win").sum())
+        losses = int((wl["Outcome"] == "Loss").sum())
+        total = wins + losses
+
+        ca = (wl.groupby("EnemyClasses")
+                .agg(games=("Outcome", "count"),
+                     wins=("Outcome", lambda x: (x == "Win").sum()))
+                .sort_values("games", ascending=False).head(12))
+        ca["losses"] = ca["games"] - ca["wins"]
+        ca["win_pct"] = (ca["wins"] / ca["games"] * 100).round(1)
+        top_comps = [
+            {"comp": idx, "games": int(r["games"]),
+             "wins": int(r["wins"]), "losses": int(r["losses"]),
+             "win_pct": float(r["win_pct"])}
+            for idx, r in ca.iterrows()
+        ]
+
+        tod_data = {}
+        dated = wl[wl["Date"].notna()].copy()
+        if len(dated):
+            def bucket(h):
+                if 6 <= h < 12: return "morning"
+                if 12 <= h < 18: return "afternoon"
+                if 18 <= h < 24: return "evening"
+                return "late_night"
+            dated["tod"] = dated["Date"].dt.hour.map(bucket)
+            tg = (dated.groupby("tod")
+                       .agg(games=("Outcome", "count"),
+                            wins=("Outcome", lambda x: (x == "Win").sum())))
+            for name, row in tg.iterrows():
+                tod_data[name] = {"games": int(row["games"]),
+                                  "win_pct": round(row["wins"] / row["games"] * 100, 1)}
+
+        rated = wl[wl["MyRating"].notna()].sort_values("Date")
+        rating_start = int(rated["MyRating"].iloc[0]) if len(rated) else None
+        rating_end = int(rated["MyRating"].iloc[-1]) if len(rated) else None
+
+        player_rec = {}
+        for _, r in wl.iterrows():
+            for p in str(r.get("EnemyPlayers", "")).split(","):
+                p = p.strip()
+                if not p: continue
+                if p not in player_rec: player_rec[p] = [0, 0]
+                if r["Outcome"] == "Win": player_rec[p][0] += 1
+                else: player_rec[p][1] += 1
+        threats = sorted(
+            [(n, w, l) for n, (w, l) in player_rec.items() if w + l >= 3],
+            key=lambda x: x[2], reverse=True
+        )[:5]
+
+        outcomes = wl.sort_values("Date")["Outcome"].tolist()
+        streak_n, streak_type = 0, ""
+        if outcomes:
+            streak_type = outcomes[-1]
+            for o in reversed(outcomes):
+                if o == streak_type: streak_n += 1
+                else: break
+
+        return {
+            "total_wl_games": total, "wins": wins, "losses": losses,
+            "win_pct": round(wins / total * 100, 1) if total else 0,
+            "bracket_filter": self.vars["Bracket"].get(),
+            "season_filter": self.vars["Season"].get(),
+            "top_enemy_comps": top_comps,
+            "time_of_day": tod_data,
+            "rating": {"start": rating_start, "end": rating_end},
+            "current_streak": f"{streak_n} {streak_type.lower()}s" if streak_n else "n/a",
+            "top_threats_by_losses": [
+                {"player": n, "wins_against": w, "losses_against": l}
+                for n, w, l in threats
+            ],
+        }
+
+    def _analyze_with_claude(self):
+        m = self.filtered()
+        if m is None or len(m[m["Outcome"].isin(("Win", "Loss"))]) == 0:
+            messagebox.showinfo("No data", "No rated win/loss matches to analyze.")
+            return
+        api_key = self._api_key_var.get().strip()
+        if not api_key:
+            messagebox.showwarning("API key required",
+                                   "Enter your Anthropic API key above.")
+            return
+        self._patch_cfg(api_key=api_key)
+
+        summary = self._build_stats_summary(m)
+
+        self._claude_btn.config(state="disabled", text="Analyzing…")
+        self._set_claude_text("Sending your stats to Claude — please wait…")
+
+        import threading, json as _json
+
+        prompt = (
+            "You are analyzing World of Warcraft rated arena PvP data.\n\n"
+            f"Stats summary:\n{_json.dumps(summary, indent=2)}\n\n"
+            "Give 6–8 specific, actionable bullet points. Cover:\n"
+            "• Strongest and weakest matchups by enemy class comp\n"
+            "• Time-of-day patterns (only if meaningful from the data)\n"
+            "• Specific player threats or victims worth noting\n"
+            "• Rating trajectory and what it implies\n"
+            "• Any other standout pattern\n\n"
+            "Use WoW arena terminology. Be direct — interpret the data, "
+            "don't restate the numbers. Start each bullet with •."
+        )
+
+        def run():
+            try:
+                import anthropic
+                client = anthropic.Anthropic(api_key=api_key)
+                msg = client.messages.create(
+                    model="claude-haiku-4-5-20251001",
+                    max_tokens=1024,
+                    messages=[{"role": "user", "content": prompt}],
+                )
+                result = msg.content[0].text
+            except ImportError:
+                result = ("anthropic package not installed.\n"
+                          "Run Setup_FirstTime.bat  or:  pip install anthropic")
+            except Exception as e:
+                result = f"Error: {e}"
+            self.after(0, lambda: self._finish_claude_analysis(result))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _finish_claude_analysis(self, result):
+        self._claude_btn.config(state="normal", text="Analyze with Claude ▶")
+        self._set_claude_text(result)
+
+    def _set_claude_text(self, text):
+        self._claude_text.config(state="normal")
+        self._claude_text.delete("1.0", "end")
+        self._claude_text.insert("1.0", text)
+        self._claude_text.config(state="disabled")
 
     def _build_rating_tab(self):
         tab_rating = ttk.Frame(self.nb)
