@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller build output
+build/
+dist/
+*.spec
+
+# App runtime artifacts
+arena_viewer_error.log
+
+# Generated Excel exports
+*.xlsx
+
+# WoW SavedVariables data (personal, not part of the app)
+*.lua
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS cruft
+Thumbs.db
+Desktop.ini
