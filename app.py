@@ -1,5 +1,5 @@
 """
-GetBetter — a live desktop app for WoW ArenaAnalytics logs.
+GetGood — a live desktop app for WoW ArenaAnalytics logs.
 
 Point it at your ArenaAnalytics.lua SavedVariables file. Use the filters to slice
 your matches; everything updates instantly. Click Refresh after playing more
@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core import load_matches
 
-CONFIG = os.path.join(os.path.expanduser("~"), ".getbetter.json")
+CONFIG = os.path.join(os.path.expanduser("~"), ".getgood.json")
 WL = ("Win", "Loss")
 
 
@@ -38,7 +38,7 @@ def default_lua_guess():
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("GetBetter — Arena Analytics")
+        self.title("GetGood — Arena Analytics")
         self.geometry("1060x680")
         self.minsize(900, 560)
         self.df = None
@@ -921,13 +921,13 @@ if __name__ == "__main__":
         err = traceback.format_exc()
         try:
             here = os.path.dirname(os.path.abspath(__file__))
-            with open(os.path.join(here, "getbetter_error.log"), "w") as f:
+            with open(os.path.join(here, "getgood_error.log"), "w") as f:
                 f.write(err)
         except Exception:
             pass
         try:
             import tkinter.messagebox as mb
-            mb.showerror("GetBetter failed to start", err)
+            mb.showerror("GetGood failed to start", err)
         except Exception:
             pass
         raise

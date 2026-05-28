@@ -1,11 +1,11 @@
-# CLAUDE.md — GetBetter
+# CLAUDE.md — GetGood
 
-GetBetter (formerly "Arena Analytics Viewer") is a Windows desktop app that reads a
+GetGood (formerly "Arena Analytics Viewer") is a Windows desktop app that reads a
 World of Warcraft **ArenaAnalytics** addon SavedVariables file (`ArenaAnalytics.lua`)
 and shows the player's arena win/loss analytics with interactive, cascading filters.
 It also generates an interactive Excel dashboard from the same data.
 
-> "GetBetter" is the project's name. "ArenaAnalytics" is the external WoW addon and
+> "GetGood" is the project's name. "ArenaAnalytics" is the external WoW addon and
 > its data file — that name isn't ours, so don't rename references to it.
 
 ## Files
@@ -17,13 +17,13 @@ It also generates an interactive Excel dashboard from the same data.
   Top Opponents) driven by one shared filter set.
 - `build_excel.py` — standalone Excel dashboard generator (openpyxl + live SUMPRODUCT
   formulas). Run directly, or via the app's "Export full dashboard" button.
-- `Run_GetBetter.bat` (launch), `Setup_FirstTime.bat` (one-time install),
+- `Run_GetGood.bat` (launch), `Setup_FirstTime.bat` (one-time install),
   `Build_EXE.bat` (optional PyInstaller build), `README_APP.txt` (end-user docs).
 
 ## Running it
 - First time: run `Setup_FirstTime.bat` (installs `lupa pandas openpyxl`).
-- Launch: `Run_GetBetter.bat`, or `python app.py`.
-- Standalone exe: `Build_EXE.bat` → `dist\GetBetter.exe`.
+- Launch: `Run_GetGood.bat`, or `python app.py`.
+- Standalone exe: `Build_EXE.bat` → `dist\GetGood.exe`.
 - Dependencies: `lupa`, `pandas`, `openpyxl` (+ `pyinstaller` only to build the exe).
 
 ## Invariants — preserve these
@@ -36,7 +36,7 @@ It also generates an interactive Excel dashboard from the same data.
   reflect the other active filters (`_apply_filters(exclude=...)` +
   `refresh_filter_options()`), guarded against reentrancy by `self._updating`.
 - **Windowless launch** via `pythonw`; startup crashes are written to
-  `getbetter_error.log` and shown in a dialog (there's no console to print to).
+  `getgood_error.log` and shown in a dialog (there's no console to print to).
 - **Colors:** win rows green `#E2EFDA`, loss rows red `#FCE4E4`; win% >= 50 gets the
   "good" (green) tint in summary tables.
 - **Opponent names include realm** (`Name-Realm`) so cross-realm players don't merge.

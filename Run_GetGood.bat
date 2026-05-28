@@ -1,5 +1,5 @@
 @echo off
-REM ===== Launch GetBetter (no console window) =====
+REM ===== Launch GetGood (no console window) =====
 cd /d "%~dp0"
 
 REM Find pythonw.exe sitting next to whatever python the system uses.
