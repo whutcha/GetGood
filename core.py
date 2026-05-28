@@ -1,5 +1,5 @@
 """
-arena_core.py — ArenaAnalytics SavedVariables decoder.
+core.py — ArenaAnalytics SavedVariables decoder.
 
 Reads a World of Warcraft ArenaAnalytics.lua SavedVariables file and returns a
 clean pandas DataFrame, one row per arena match. Used by both the Excel builder

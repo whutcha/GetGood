@@ -1,22 +1,22 @@
 """
-Arena Analytics Viewer — a live desktop app for WoW ArenaAnalytics logs.
+GetBetter — a live desktop app for WoW ArenaAnalytics logs.
 
 Point it at your ArenaAnalytics.lua SavedVariables file. Use the filters to slice
 your matches; everything updates instantly. Click Refresh after playing more
 arenas to re-read the file. No Excel required.
 
-Run:   python arena_app.py
+Run:   python app.py
 Build a Windows .exe:  see README_APP.txt
 """
 import os, sys, json, datetime, traceback
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-# arena_core must sit next to this file
+# core.py must sit next to this file
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from arena_core import load_matches
+from core import load_matches
 
-CONFIG = os.path.join(os.path.expanduser("~"), ".arena_viewer.json")
+CONFIG = os.path.join(os.path.expanduser("~"), ".getbetter.json")
 WL = ("Win", "Loss")
 
 
@@ -38,7 +38,7 @@ def default_lua_guess():
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Arena Analytics Viewer")
+        self.title("GetBetter — Arena Analytics")
         self.geometry("1060x680")
         self.minsize(900, 560)
         self.df = None
@@ -501,13 +501,13 @@ if __name__ == "__main__":
         err = traceback.format_exc()
         try:
             here = os.path.dirname(os.path.abspath(__file__))
-            with open(os.path.join(here, "arena_viewer_error.log"), "w") as f:
+            with open(os.path.join(here, "getbetter_error.log"), "w") as f:
                 f.write(err)
         except Exception:
             pass
         try:
             import tkinter.messagebox as mb
-            mb.showerror("Arena Viewer failed to start", err)
+            mb.showerror("GetBetter failed to start", err)
         except Exception:
             pass
         raise

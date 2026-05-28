@@ -11,7 +11,7 @@ dist/
 *.spec
 
 # App runtime artifacts
-arena_viewer_error.log
+getbetter_error.log
 
 # Generated Excel exports
 *.xlsx

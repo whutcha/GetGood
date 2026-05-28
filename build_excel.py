@@ -8,7 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
-from arena_core import load_matches
+from core import load_matches
 
 LUA = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads/ArenaAnalytics.lua"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "/mnt/user-data/outputs/ArenaAnalytics_Dashboard.xlsx"

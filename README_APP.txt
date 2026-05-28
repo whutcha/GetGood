@@ -1,4 +1,4 @@
-# Arena Analytics Viewer — Windows Setup
+# GetBetter — Arena Analytics — Windows Setup
 
 A small desktop app that reads your WoW **ArenaAnalytics.lua** SavedVariables file
 and shows your arena win/loss stats with live filters (partner, season, bracket,
@@ -8,11 +8,11 @@ after playing to pull in new matches — no Excel needed.
 ---
 
 ## What's in this folder
-- `arena_app.py` — the app itself
-- `arena_core.py` — the decoder that reads the .lua file (the app needs this next to it)
+- `app.py` — the app itself
+- `core.py` — the decoder that reads the .lua file (the app needs this next to it)
 - `build_excel.py` — generates the full interactive Excel dashboard (used by the app's "Export full dashboard" button, or run on its own)
 - `Setup_FirstTime.bat` — installs the required packages (run once)
-- `Run_Arena_Viewer.bat` — double-click to launch the app
+- `Run_GetBetter.bat` — double-click to launch the app
 - `Build_EXE.bat` — optional: turns the app into a single .exe so Python isn't needed
 
 ---
@@ -31,7 +31,7 @@ That's it. You only do this once.
 
 ## Using the app
 
-1. Double-click **`Run_Arena_Viewer.bat`**.
+1. Double-click **`Run_GetBetter.bat`**.
 2. The app tries to find your `ArenaAnalytics.lua` automatically. If it doesn't,
    click **Browse…** and point it at:
    ```
@@ -65,7 +65,7 @@ That's it. You only do this once.
 If you'd rather not deal with Python every time, double-click **`Build_EXE.bat`**
 once. When it finishes, you'll have:
 ```
-dist\ArenaAnalyticsViewer.exe
+dist\GetBetter.exe
 ```
 Copy that .exe anywhere and double-click it to run — no Python required. (You
 still need Python installed to *build* the exe, but not to run it.)
