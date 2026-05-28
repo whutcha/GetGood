@@ -16,7 +16,8 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else "/mnt/user-data/outputs/ArenaAnalyti
 df = load_matches(LUA)
 cols = ["MatchID","Date","MatchType","Bracket","Map","Outcome","DurationSec","MyRating",
         "RatingChange","EnemyMMR","MySpec","Partners","Partner1","Partner2",
-        "MyTeamComp","MyTeamClasses","EnemyComp","EnemyClasses","Season","Session"]
+        "MyTeamComp","MyTeamClasses","EnemyComp","EnemyClasses",
+        "EnemyPlayers","EnemyPlayerSpecs","EnemyTeamKey","Season","Session"]
 df = df[cols].copy()
 
 wb = Workbook()
@@ -52,7 +53,8 @@ for row in range(2,last+1):
     ws.cell(row,date_idx).number_format="yyyy-mm-dd hh:mm"
 widths={"MatchID":8,"Date":17,"MatchType":11,"Bracket":8,"Map":20,"Outcome":8,"DurationSec":11,
     "MyRating":9,"RatingChange":12,"EnemyMMR":9,"MySpec":20,"Partners":26,"Partner1":15,
-    "Partner2":15,"MyTeamComp":34,"MyTeamClasses":24,"EnemyComp":34,"EnemyClasses":24,"Season":7,"Session":8}
+    "Partner2":15,"MyTeamComp":34,"MyTeamClasses":24,"EnemyComp":34,"EnemyClasses":24,
+    "EnemyPlayers":40,"EnemyPlayerSpecs":48,"EnemyTeamKey":40,"Season":7,"Session":8}
 for i,c in enumerate(cols,1): ws.column_dimensions[get_column_letter(i)].width=widths.get(c,12)
 ws.freeze_panes="A2"; ws.auto_filter.ref=f"A1:{get_column_letter(len(cols))}{last}"
 
@@ -60,6 +62,7 @@ L={c:get_column_letter(i+1) for i,c in enumerate(cols)}
 def rng(c): return f"Matches!${L[c]}$2:${L[c]}${last}"
 R_DATE=rng("Date");R_TYPE=rng("MatchType");R_BRK=rng("Bracket");R_OUT=rng("Outcome")
 R_SEA=rng("Season");R_PART=rng("Partners");R_ENC=rng("EnemyClasses");R_MYS=rng("MySpec");R_DELTA=rng("RatingChange")
+R_RATING=rng("MyRating");R_ETK=rng("EnemyTeamKey")
 
 # ---------------- Dashboard ----------------
 d=wb.create_sheet("Dashboard",0)
@@ -117,6 +120,14 @@ d["B17"].number_format="0.0%"; d["B17"].font=Font(bold=True,size=12,name="Arial"
 d.cell(13,4,"Avg rating change/game").font=BOLD
 c=d.cell(13,5,f'=IFERROR(SUMPRODUCT({cond()}*{R_DELTA})/B16,"")')
 c.number_format="0.0"; c.border=BORDER; c.font=CELL; c.alignment=CENTER
+for rr,(lab,formula,fmt) in enumerate([
+        ("Avg win",  f'=IFERROR(SUMPRODUCT({cond("Win")}*{R_DELTA})/SUMPRODUCT({cond("Win")}),"")',  "+0.0;-0.0"),
+        ("Avg loss", f'=IFERROR(SUMPRODUCT({cond("Loss")}*{R_DELTA})/SUMPRODUCT({cond("Loss")}),"")', "+0.0;-0.0"),
+        ("Max rating", f'=IFERROR(AGGREGATE(14,6,{R_RATING}/({cond()}),1),"")', "0"),
+        ("Min rating", f'=IFERROR(AGGREGATE(15,6,{R_RATING}/({cond()}),1),"")', "0"),
+    ], start=14):
+    d.cell(rr,4,lab).font=BOLD
+    c=d.cell(rr,5,formula); c.number_format=fmt; c.border=BORDER; c.font=CELL; c.alignment=CENTER
 
 d["A19"]="WIN % BY ENEMY CLASS COMPOSITION (filtered)"; d["A19"].font=SUB
 hdr=20
@@ -160,5 +171,110 @@ sp.column_dimensions["A"].width=22
 for col in ["B","C","D","E"]: sp.column_dimensions[col].width=11
 sp.auto_filter.ref=f"A{hdr}:E{r-1}"
 
+# ---------------- Top Opponents (live; respects Dashboard filters) ----------------
+# Lists are capped to the most-faced opponents (by rated games) so the workbook stays
+# responsive; each row's W/L/Win% still recalculate live with the filter cells.
+from collections import Counter
+rated_wl = df[(df["MatchType"] == "rated") & (df["Outcome"].isin(["Win", "Loss"]))]
+
+player_faced, player_comp = Counter(), {}
+team_faced, team_comp = Counter(), {}
+for _, r in rated_wl.iterrows():
+    for pair in str(r.get("EnemyPlayerSpecs", "")).split(", "):
+        if "|" in pair:
+            nm, sp = pair.split("|", 1)
+            nm = nm.strip()
+            if nm and nm not in player_comp:
+                player_comp[nm] = sp.strip()
+    for nm in str(r.get("EnemyPlayers", "")).split(", "):
+        nm = nm.strip()
+        if nm:
+            player_faced[nm] += 1
+    tk = str(r.get("EnemyTeamKey", "")).strip()
+    if tk:
+        team_faced[tk] += 1
+        if tk not in team_comp:
+            team_comp[tk] = r.get("EnemyClasses", "")
+
+TOP_N = 40
+top_players = [p for p, _ in player_faced.most_common(TOP_N)]
+top_teams = [t for t, _ in team_faced.most_common(TOP_N)]
+
+# Hidden helper: one row per (match, enemy player), carrying the filterable fields so
+# per-player counts can be computed exactly (no fragile substring matching on names).
+eg = wb.create_sheet("EnemyGames"); eg.sheet_state = "hidden"
+eg.append(["Date", "Partners", "Season", "Bracket", "MatchType", "Outcome", "Player"])
+for _, r in df.iterrows():
+    players = [x.strip() for x in str(r.get("EnemyPlayers", "")).split(", ") if x.strip()]
+    if not players:
+        continue
+    dt = r["Date"]
+    dval = dt.to_pydatetime() if isinstance(dt, pd.Timestamp) else (dt if isinstance(dt, datetime.datetime) else "")
+    season = "" if pd.isna(r["Season"]) else r["Season"]
+    for nm in players:
+        eg.append([dval, r["Partners"], season, r["Bracket"], r["MatchType"], r["Outcome"], nm])
+eg_last = eg.max_row
+for row in range(2, eg_last + 1):
+    eg.cell(row, 1).number_format = "yyyy-mm-dd hh:mm"
+
+def egr(col): return f"EnemyGames!${col}$2:${col}${eg_last}"
+EG_DATE, EG_PART, EG_SEA = egr("A"), egr("B"), egr("C")
+EG_BRK, EG_TYPE, EG_OUT, EG_PLR = egr("D"), egr("E"), egr("F"), egr("G")
+
+def cond_eg(outcome=None):
+    parts = [f'({EG_DATE}>=Dashboard!$B$5)', f'({EG_DATE}<=Dashboard!$B$6)',
+        f'((Dashboard!$B$7="(All)")+(ISNUMBER(SEARCH(Dashboard!$B$7,{EG_PART}))))',
+        f'((Dashboard!$B$8="(All)")+({EG_SEA}=Dashboard!$B$8))',
+        f'((Dashboard!$B$9="(All)")+({EG_BRK}=Dashboard!$B$9))',
+        f'((Dashboard!$B$10="(All)")+({EG_TYPE}=Dashboard!$B$10))']
+    if outcome:
+        parts.append(f'({EG_OUT}="{outcome}")')
+    return "*".join(parts)
+
+def opponents_sheet(title, intro, keys, comp_of, win_formula, loss_formula, name_w, comp_w):
+    sh = wb.create_sheet(title)
+    sh["A1"] = intro; sh["A1"].font = Font(italic=True, name="Arial", size=10)
+    h = 3
+    for i, head in enumerate(["Opponent", "Class / Comp", "Faced", "Wins", "Losses", "Win %"], 1):
+        sh.cell(h, i, head)
+    style_header(sh, h, 1, 6)
+    rr = h + 1
+    for key in keys:
+        sh.cell(rr, 1, key).font = CELL
+        sh.cell(rr, 2, comp_of.get(key, "")).font = CELL
+        sh.cell(rr, 3, f"=D{rr}+E{rr}")
+        sh.cell(rr, 4, win_formula(rr))
+        sh.cell(rr, 5, loss_formula(rr))
+        sh.cell(rr, 6, f'=IF(C{rr}=0,"",D{rr}/C{rr})')
+        for c in range(1, 7):
+            sh.cell(rr, c).border = BORDER
+            if c > 2:
+                sh.cell(rr, c).font = CELL; sh.cell(rr, c).alignment = CENTER
+        sh.cell(rr, 6).number_format = "0.0%"
+        rr += 1
+    sh.column_dimensions["A"].width = name_w
+    sh.column_dimensions["B"].width = comp_w
+    for col in ["C", "D", "E", "F"]:
+        sh.column_dimensions[col].width = 10
+    sh.auto_filter.ref = f"A{h}:F{max(rr - 1, h)}"
+    sh.freeze_panes = f"A{h + 1}"
+
+opponents_sheet(
+    "Top Players",
+    f"Most-faced individual opponents (top {TOP_N} by rated games). Respects Dashboard filters; use a column's filter arrow to sort/re-rank.",
+    top_players, player_comp,
+    lambda rr: f"=SUMPRODUCT({cond_eg('Win')}*({EG_PLR}=$A{rr}))",
+    lambda rr: f"=SUMPRODUCT({cond_eg('Loss')}*({EG_PLR}=$A{rr}))",
+    24, 22)
+
+opponents_sheet(
+    "Top Teams",
+    f"Most-faced enemy teams (top {TOP_N} by rated games). Respects Dashboard filters; use a column's filter arrow to sort/re-rank.",
+    top_teams, team_comp,
+    lambda rr: f"=SUMPRODUCT({cond('Win', prefix='Dashboard!')}*({R_ETK}=$A{rr}))",
+    lambda rr: f"=SUMPRODUCT({cond('Loss', prefix='Dashboard!')}*({R_ETK}=$A{rr}))",
+    42, 26)
+
 wb.save(OUT)
-print("saved",OUT,"| matches",last-1)
+print("saved", OUT, "| matches", last - 1,
+      "| top players", len(top_players), "| top teams", len(top_teams))
