@@ -205,6 +205,9 @@ class App(tk.Tk):
         make_block(cont, 0, "Individual Players", "players")
         make_block(cont, 1, "Enemy Teams", "teams")
 
+        # ---- Tab 4: Rating Over Time ----
+        self._build_rating_tab()
+
         bottom = ttk.Frame(self, padding=8); bottom.pack(fill="x")
         ttk.Button(bottom, text="Export current view to Excel…", command=self.export).pack(side="left")
         ttk.Button(bottom, text="Export full dashboard (.xlsx)…", command=self.export_dashboard).pack(side="left", padx=6)
@@ -355,6 +358,7 @@ class App(tk.Tk):
         self._rows_cache = rows
         self._populate_raw(m)
         self._populate_top(m)
+        self._populate_rating_chart(m)
 
     def _populate_top(self, m):
         from collections import Counter
@@ -413,6 +417,95 @@ class App(tk.Tk):
         fill("players", pf, pw, pl)
         tf, tw, tl = aggregate("EnemyTeamKey")
         fill("teams", tf, tw, tl)
+
+    def _build_rating_tab(self):
+        tab_rating = ttk.Frame(self.nb)
+        self.nb.add(tab_rating, text="Rating Over Time")
+        try:
+            from matplotlib.figure import Figure
+            from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+            self._rating_fig = Figure(figsize=(10, 4), dpi=96)
+            self._rating_fig.patch.set_facecolor("#F0F0F0")
+            self._rating_ax = self._rating_fig.add_subplot(111)
+            canvas = FigureCanvasTkAgg(self._rating_fig, master=tab_rating)
+            toolbar_frame = ttk.Frame(tab_rating)
+            toolbar_frame.pack(side="bottom", fill="x")
+            NavigationToolbar2Tk(canvas, toolbar_frame)
+            canvas.get_tk_widget().pack(fill="both", expand=True)
+            self._rating_canvas = canvas
+            self._matplotlib_ok = True
+        except ImportError:
+            ttk.Label(tab_rating,
+                      text="matplotlib is required for this chart.\n"
+                           "Run Setup_FirstTime.bat  or:  pip install matplotlib",
+                      font=("Segoe UI", 11), foreground="#666666",
+                      padding=20).pack(expand=True)
+            self._matplotlib_ok = False
+
+    def _populate_rating_chart(self, m):
+        if not getattr(self, "_matplotlib_ok", False):
+            return
+        import numpy as np
+        import matplotlib.dates as mdates
+
+        ax = self._rating_ax
+        ax.clear()
+
+        data = m[m["MyRating"].notna() & m["Date"].notna()].sort_values("Date").copy()
+
+        ax.set_facecolor("#FAFAFA")
+        ax.set_ylabel("Rating", fontsize=9)
+        ax.grid(True, alpha=0.3, linestyle="--")
+
+        if len(data) < 2:
+            ax.text(0.5, 0.5, "Not enough data with a recorded rating to plot.",
+                    ha="center", va="center", transform=ax.transAxes,
+                    fontsize=10, color="#888888")
+            self._rating_fig.tight_layout()
+            self._rating_canvas.draw()
+            return
+
+        dates = data["Date"].dt.to_pydatetime()
+        ratings = data["MyRating"].astype(float).values
+        outcomes = data["Outcome"].values
+
+        ax.plot(dates, ratings, color="#CCCCCC", linewidth=1.0, zorder=1)
+
+        for outcome, color, label in [("Win", "#3DAA3D", "Win"),
+                                       ("Loss", "#D94040", "Loss")]:
+            mask = outcomes == outcome
+            if mask.any():
+                ax.scatter(dates[mask], ratings[mask], c=color, s=28,
+                           zorder=3, label=label, alpha=0.85)
+
+        # Anomaly: z-score > 2 on RatingChange
+        rc_vals = data["RatingChange"].values.astype(float)
+        valid = ~np.isnan(rc_vals)
+        if valid.sum() >= 5:
+            rc_valid = rc_vals[valid]
+            std_rc = rc_valid.std()
+            if std_rc > 0:
+                z = np.where(valid, np.abs((rc_vals - rc_valid.mean()) / std_rc), 0)
+                anom_mask = z > 2.0
+                if anom_mask.any():
+                    ax.scatter(dates[anom_mask], ratings[anom_mask],
+                               c="#FF9800", s=160, marker="*", zorder=5,
+                               label=r"Unusual $\Delta$rating (|z|>2)",
+                               edgecolors="#BF6000", linewidths=0.5)
+
+        try:
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+            ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+        except Exception:
+            pass
+        for tick in ax.get_xticklabels():
+            tick.set_rotation(30)
+            tick.set_ha("right")
+            tick.set_fontsize(8)
+        ax.yaxis.set_tick_params(labelsize=8)
+        ax.legend(fontsize=8, loc="upper left")
+        self._rating_fig.tight_layout()
+        self._rating_canvas.draw()
 
     def _fmt_raw(self, m):
         """Yield display tuples for the raw table from filtered DataFrame m."""

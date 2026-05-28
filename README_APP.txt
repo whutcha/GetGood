@@ -23,7 +23,7 @@ excluded. Click **Refresh** after playing to pull in new matches — no Excel ne
    On the first install screen, **check the box "Add Python to PATH"**, then click Install.
 
 2. **Install the packages:** double-click **`Setup_FirstTime.bat`**.
-   A black window appears, installs three packages, and says "Done." Close it.
+   A black window appears, installs four packages, and says "Done." Close it.
 
 That's it. You only do this once.
 
@@ -49,6 +49,10 @@ That's it. You only do this once.
      to sort by it.
    - **Top Opponents** — your most-faced individual players and full enemy teams,
      with win/loss records, also respecting the filters.
+   - **Rating Over Time** — a chart of your arena rating across the filtered
+     matches. Wins are green, losses red. Matches with an unusually large rating
+     swing (z-score > 2 across the filtered set) are highlighted with an orange
+     star. Use the toolbar at the bottom to zoom or pan.
 5. After you play more arenas, **fully exit WoW** (the game only writes the .lua
    file on logout/reload), then click **Refresh** in the app.
 
